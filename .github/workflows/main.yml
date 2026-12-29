@@ -1,0 +1,898 @@
+name: Build SudaX APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Create files
+        run: |
+          mkdir -p lib
+          cat > pubspec.yaml <<'EOF'
+          name: sudax
+          description: SudaX
+          publish_to: 'none'
+          version: 2.3.0+8
+          environment:
+            sdk: '>=3.3.0 <4.0.0'
+          dependencies:
+            flutter:
+              sdk: flutter
+            url_launcher: ^6.3.0
+            image_picker: ^1.1.2
+            share_plus: ^10.1.4
+            geolocator: ^13.0.2
+            flutter_map: ^7.0.2
+            latlong2: ^0.9.1
+            shared_preferences: ^2.3.2
+            crypto: ^3.0.3
+            firebase_core: ^3.6.0
+            cloud_firestore: ^5.4.4
+            firebase_storage: ^12.3.4
+            video_player: ^2.9.2
+          flutter:
+            uses-material-design: true
+          EOF
+          cat > lib/main.dart <<'EOF'
+          import 'dart:async';
+          import 'dart:convert';
+          import 'dart:io';
+          import 'dart:math';
+          import 'package:image_picker/image_picker.dart';
+          import 'package:crypto/crypto.dart';
+          import 'package:flutter/material.dart';
+          import 'package:flutter_map/flutter_map.dart';
+          import 'package:geolocator/geolocator.dart';
+          import 'package:latlong2/latlong.dart';
+          import 'package:shared_preferences/shared_preferences.dart';
+          import 'package:url_launcher/url_launcher.dart';
+          import 'package:share_plus/share_plus.dart';
+          import 'package:firebase_core/firebase_core.dart';
+          import 'package:cloud_firestore/cloud_firestore.dart';
+          import 'package:firebase_storage/firebase_storage.dart';
+          import 'package:video_player/video_player.dart';
+          const fbOptions=FirebaseOptions(apiKey:'AIzaSyCpe_bxOGUEKhhsfIWqm-d7z3FBVHWGKf0',appId:'1:473794654031:android:f93021a8e2d389b32a5f3a',messagingSenderId:'473794654031',projectId:'sudasheek',storageBucket:'sudasheek.firebasestorage.app');
+          FirebaseFirestore get db=>FirebaseFirestore.instance;
+          const burgundy=Color(0xFF6B1229);const gold=Color(0xFFC9A227);const cream=Color(0xFFFFF8EE);
+          const states={'الخرطوم':LatLng(15.5007,32.5599),'الجزيرة':LatLng(14.4012,33.5199),'نهر النيل':LatLng(17.7022,33.9844),'البحر الأحمر':LatLng(19.6158,37.2164),'كسلا':LatLng(15.4500,36.4000),'القضارف':LatLng(14.0333,35.3833),'النيل الأبيض':LatLng(13.1644,32.6639),'النيل الأزرق':LatLng(11.7833,34.3500),'سنار':LatLng(13.5500,33.6000),'شمال كردفان':LatLng(13.1833,30.2167),'جنوب كردفان':LatLng(11.0167,29.6333),'غرب كردفان':LatLng(11.7000,28.4167),'شمال دارفور':LatLng(13.6333,25.3500),'جنوب دارفور':LatLng(12.0500,24.8833),'غرب دارفور':LatLng(13.4500,22.4333),'وسط دارفور':LatLng(12.9000,23.4667),'شرق دارفور':LatLng(11.4667,26.1667),'الشمالية':LatLng(19.1667,30.4833)};
+          const baseFare=1500;const perKm=800;const commission=0.10;const ownerPhone='+249918771997';
+          Map<String,dynamic>? account;
+          String normPhone(String x){x=x.replaceAll(RegExp(r'[^0-9+]'),'');if(x.startsWith('+249'))return x;if(x.startsWith('249'))return '+$x';if(x.startsWith('0'))return '+249${x.substring(1)}';return x;}
+          String hashPass(String x)=>sha256.convert(utf8.encode('sudax:$x')).toString();
+          double distKm(LatLng a,LatLng b)=>const Distance().as(LengthUnit.Kilometer,a,b);
+          int fareFor(double km)=>(baseFare+perKm*km).round();
+          void main()async{WidgetsFlutterBinding.ensureInitialized();
+          final p=await SharedPreferences.getInstance();var a=p.getString('rideAccount');
+          if(a!=null){try{account=Map<String,dynamic>.from(jsonDecode(a));}catch(_){}}
+          try{await Firebase.initializeApp(options:fbOptions);}catch(_){}
+          runApp(const App());}
+          class App extends StatelessWidget{const App({super.key});
+          @override Widget build(BuildContext c)=>MaterialApp(debugShowCheckedModeBanner:false,title:'SudaX',
+          theme:ThemeData(useMaterial3:true,scaffoldBackgroundColor:cream,colorScheme:ColorScheme.fromSeed(seedColor:burgundy,primary:burgundy,secondary:gold),
+          appBarTheme:const AppBarTheme(backgroundColor:burgundy,foregroundColor:gold,titleTextStyle:TextStyle(color:gold,fontSize:20,fontWeight:FontWeight.bold)),
+          filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(backgroundColor:burgundy,foregroundColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))))),
+          home:const Directionality(textDirection:TextDirection.rtl,child:Home()));}
+          class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_S();}
+          class _S extends State<Home>{
+          String role='زبون';String vehicle='عربية';String mode='مشوار';bool onlyWomen=false;String gender='سائق';String state='الخرطوم';String driverState='الخرطوم';String fromCity='الخرطوم';String toCity='مدني';int seats=1;String bridges='';final promoC=TextEditingController();final dateC=TextEditingController();String pay='كاش';String driverVehicle='عربية';
+          double vehMult()=>vehicle=='ركشة'?0.55:vehicle=='عربية كبيرة'?1.6:1.0;
+          int rideFare(double km){int f=(fareFor(km)*(mode=='طرد'?0.6:vehMult())).round();if(promoC.text.trim().toUpperCase()=='SUDAX10')f=(f*0.9).round();return f;}bool loginMode=false;String msg='';
+          final nameC=TextEditingController();final phoneC=TextEditingController();final passC=TextEditingController();
+          String? licPath;String? carLicPath;
+          Future<void> pickDoc(bool license)async{var x=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,imageQuality:65);if(x==null)return;setState((){if(license){licPath=x.path;}else{carLicPath=x.path;}});}
+          Future<String> imgB64(String? path)async{if(path==null)return '';try{return base64Encode(await File(path).readAsBytes());}catch(_){return '';}}
+          final carC=TextEditingController();final plateC=TextEditingController();final destC=TextEditingController();
+          LatLng? me;LatLng? dest;bool online=false;Timer? timer;String? myRideId;
+          final mapC=MapController();
+          void snack(String x)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(x)));
+          @override void initState(){super.initState();locate();try{db.collection('ride_settings').doc('bridges').snapshots().listen((d){if(mounted)setState(()=>bridges=(d.data()?['text']??'').toString());},onError:(_){});}catch(_){}}
+          @override void dispose(){timer?.cancel();super.dispose();}
+          Future<void> locate()async{try{
+          var perm=await Geolocator.checkPermission();
+          if(perm==LocationPermission.denied)perm=await Geolocator.requestPermission();
+          var pos=await Geolocator.getCurrentPosition();
+          if(mounted)setState(()=>me=LatLng(pos.latitude,pos.longitude));
+          mapC.move(me!,15);}catch(_){me??=const LatLng(15.5007,32.5599);if(mounted)setState((){});}}
+          Future<void> saveAccount()async{final p=await SharedPreferences.getInstance();
+          if(account==null){await p.remove('rideAccount');}else{await p.setString('rideAccount',jsonEncode(account));}}
+          Future<void> register()async{
+          String ph=normPhone(phoneC.text.trim());
+          if(nameC.text.trim().isEmpty||ph.length<10||passC.text.length<4){setState(()=>msg='اكتب الاسم والرقم وكلمة سر 4 خانات على الأقل');return;}
+          if(role=='سائق'&&(carC.text.trim().isEmpty||plateC.text.trim().isEmpty)){setState(()=>msg='السائق يكتب نوع العربية ورقم اللوحة');return;}
+          if(role=='سائق'&&(licPath==null||carLicPath==null)){setState(()=>msg='السائق لازم يرفع صورة رخصة القيادة وصورة ترخيص العربية');return;}
+          try{var ref=db.collection('ride_users').doc('${role}_$ph');var snap=await ref.get();
+          if(snap.exists){setState(()=>msg='الرقم ده مسجل قبل كده، ادخل بكلمة سرك');return;}
+          var data={'name':nameC.text.trim(),'phone':ph,'role':role,'passHash':hashPass(passC.text),'car':carC.text.trim(),'vehicle':driverVehicle,'gender':gender,'state':driverState,'plate':plateC.text.trim(),'licenseImg':await imgB64(licPath),'carLicenseImg':await imgB64(carLicPath),'approved':role=='زبون','frozen':false,'createdAt':FieldValue.serverTimestamp()};
+          await ref.set(data);account={...data}..remove('createdAt');await saveAccount();
+          setState(()=>msg=role=='سائق'?'اتسجلت، ابعت مستنداتك للإدارة في الواتساب':'مرحب بيك');
+          if(role=='سائق'&&licPath!=null&&carLicPath!=null){try{await Share.shareXFiles([XFile(licPath!),XFile(carLicPath!)],text:'مستندات سائق سودا إكس: ${nameC.text.trim()} - $ph - ${carC.text.trim()} - لوحة ${plateC.text.trim()}');}catch(_){}}
+          }catch(_){setState(()=>msg='ما اتسجل، راجع النت وحاول تاني');}}
+          Future<void> login()async{String ph=normPhone(phoneC.text.trim());
+          try{var snap=await db.collection('ride_users').doc('${role}_$ph').get();
+          if(!snap.exists){setState(()=>msg='ما لقينا حساب بالرقم ده، سجل أول');return;}
+          var d=snap.data()!;
+          if(d['passHash']!=hashPass(passC.text)){setState(()=>msg='كلمة السر غلط');return;}
+          if(d['frozen']==true){setState(()=>msg='حسابك مجمد من الإدارة، كلم الإدارة في الواتساب');return;}
+          account=Map<String,dynamic>.from(d);await saveAccount();setState(()=>msg='');
+          }catch(_){setState(()=>msg='ما دخلت، راجع النت');}}
+          Future<void> requestRide()async{
+          if(me==null||dest==null){snack('حدد موقعك ودوس في الخريطة على ماشي وين');return;}
+          double km=distKm(me!,dest!);String promo=promoC.text.trim().toUpperCase();String prizeId='';int fare=rideFare(km);
+          try{if(promo.startsWith('WIN')){
+          var q=await db.collection('prize_codes').where('code',isEqualTo:promo).where('phone',isEqualTo:account!['phone']).where('used',isEqualTo:false).limit(1).get();
+          if(q.docs.isEmpty){snack('كود الجائزة غلط أو مستعمل قبل كده');return;}
+          prizeId=q.docs.first.id;fare=0;}
+          var ref=await db.collection('rides').add({
+          'customer':account!['name'],'customerPhone':account!['phone'],
+          'fromLat':me!.latitude,'fromLng':me!.longitude,'toLat':dest!.latitude,'toLng':dest!.longitude,
+          'destName':destC.text.trim(),'km':km,'fare':fare,'freeRide':fare==0,'vehicle':mode=='طرد'?'طرد بالركشة':vehicle,'pay':pay,'onlyWomen':onlyWomen,'state':state,'promo':promoC.text.trim().toUpperCase(),'code':'${1000+Random().nextInt(9000)}','status':'waiting',
+          'driver':'','driverPhone':'','car':'','plate':'','createdAt':FieldValue.serverTimestamp()});
+          if(prizeId.isNotEmpty)await db.collection('prize_codes').doc(prizeId).update({'used':true,'rideId':ref.id});
+          setState(()=>myRideId=ref.id);snack(fare==0?'🎉 ده مشوارك المجاني، بنفتش ليك أقرب سائق':'طلبك اتبعت، بنفتش ليك أقرب سائق 🚗');
+          }catch(_){snack('ما اتبعت الطلب، راجع النت');}}
+          Future<void> setOnline(bool v)async{setState(()=>online=v);timer?.cancel();
+          if(v){await locate();await pushLoc();
+          timer=Timer.periodic(const Duration(seconds:10),(_)async{await locate();await pushLoc();});
+          snack('إنت متصل، الطلبات القريبة حتظهر ليك');}
+          else{try{await db.collection('ride_drivers').doc(account!['phone']).update({'online':false});}catch(_){}}}
+          Future<void> pushLoc()async{if(me==null)return;
+          try{await db.collection('ride_drivers').doc(account!['phone']).set({
+          'name':account!['name'],'phone':account!['phone'],'car':account!['car']??'','plate':account!['plate']??'',
+          'lat':me!.latitude,'lng':me!.longitude,'online':true,'updatedAt':FieldValue.serverTimestamp()},SetOptions(merge:true));}catch(_){}}
+          Future<void> acceptRide(String id)async{
+          try{await db.runTransaction((t)async{var ref=db.collection('rides').doc(id);var s=await t.get(ref);
+          if(s.data()?['status']!='waiting')throw 'taken';
+          t.update(ref,{'status':'accepted','driver':account!['name'],'driverPhone':account!['phone'],'car':account!['car']??'','plate':account!['plate']??''});});
+          snack('قبلت الرحلة، اتحرك على الزبون');}catch(_){snack('سائق تاني سبقك على الرحلة دي');}}
+          Future<void> rideStatus(String id,String st)async{
+          try{await db.collection('rides').doc(id).update({'status':st});}catch(_){}}
+          Widget mapWidget({bool pickDest=false,List<Marker> extra=const[]}){
+          var center=me??const LatLng(15.5007,32.5599);
+          return FlutterMap(mapController:mapC,options:MapOptions(initialCenter:center,initialZoom:14,
+          onTap:pickDest?(_,p)=>setState(()=>dest=p):null),children:[
+          TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'com.sudasheek.sudax'),
+          if(me!=null&&dest!=null)PolylineLayer(polylines:[Polyline(points:[me!,dest!],color:burgundy,strokeWidth:4)]),
+          MarkerLayer(markers:[
+          if(me!=null)Marker(point:me!,width:44,height:44,child:const Icon(Icons.my_location,color:Colors.blue,size:36)),
+          if(dest!=null)Marker(point:dest!,width:44,height:44,child:const Icon(Icons.location_on,color:Colors.red,size:40)),
+          ...extra])]);}
+          bool showAdmin=false;bool showVideos=false;bool uploadingVideo=false;final captionC=TextEditingController();final adminPassC=TextEditingController();final bridgesC=TextEditingController();final newAdminPassC=TextEditingController();
+          Future<void> openAdmin()async{adminPassC.clear();
+          await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('دخول الإدارة'),
+          content:TextField(controller:adminPassC,obscureText:true,decoration:const InputDecoration(labelText:'كلمة سر الإدارة')),
+          actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),
+          FilledButton(onPressed:()async{String ok='';
+          try{var snap=await db.collection('ride_settings').doc('admin').get();ok=(snap.data()?['passHash']??'').toString();}catch(_){}
+          bool good=ok.isEmpty?adminPassC.text=='123456':hashPass(adminPassC.text)==ok;
+          if(!context.mounted)return;Navigator.pop(d);
+          if(good){setState(()=>showAdmin=true);if(ok.isEmpty)snack('دي كلمة السر المؤقتة، غيرها هسي من تحت');}
+          else{snack('كلمة سر الإدارة غلط');}},child:const Text('دخول'))]));}
+          Future<void> setDriver(String id,Map<String,dynamic> data)async{
+          try{await db.collection('ride_users').doc(id).update(data);snack('اتنفذ ✅');}catch(_){snack('ما اتنفذ، راجع النت');}}
+          Widget docImg(String b64,String label)=>Expanded(child:Column(children:[
+          if(b64.isNotEmpty)ClipRRect(borderRadius:BorderRadius.circular(10),child:Image.memory(base64Decode(b64),height:110,fit:BoxFit.cover))
+          else const SizedBox(height:110,child:Icon(Icons.image_not_supported,size:44,color:Colors.grey)),
+          Text(label,style:const TextStyle(fontSize:12,fontWeight:FontWeight.bold))]));
+          Widget adminPage()=>Column(children:[
+          Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+          const Expanded(child:Text('إدارة السائقين',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:burgundy))),
+          OutlinedButton(onPressed:()=>setState(()=>showAdmin=false),child:const Text('رجوع'))])),
+          Expanded(child:StreamBuilder<QuerySnapshot>(
+          stream:db.collection('ride_users').where('role',isEqualTo:'سائق').snapshots(),
+          builder:(c,snap){if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+          var docs=snap.data!.docs;
+          if(docs.isEmpty)return const Center(child:Text('ما في سائقين مسجلين لسه'));
+          return ListView.builder(itemCount:docs.length,itemBuilder:(c,i){
+          var d=docs[i].data() as Map<String,dynamic>;bool ap=d['approved']==true;bool fr=d['frozen']==true;
+          return Card(margin:const EdgeInsets.all(10),child:Padding(padding:const EdgeInsets.all(12),child:Column(
+          crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('${d['name']} - ${d['phone']}',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+          Text('${d['car']} - لوحة ${d['plate']}'),
+          Text(fr?'🔴 مجمد':ap?'🟢 معتمد وشغال':'🟡 منتظر الاعتماد',style:const TextStyle(fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),
+          Row(children:[docImg((d['licenseImg']??'').toString(),'رخصة القيادة'),const SizedBox(width:8),docImg((d['carLicenseImg']??'').toString(),'ترخيص العربية')]),
+          const SizedBox(height:10),
+          Row(children:[
+          Expanded(child:FilledButton(onPressed:()=>setDriver(docs[i].id,{'approved':!ap}),child:Text(ap?'إلغاء الاعتماد':'اعتماد ✅'))),
+          const SizedBox(width:8),
+          Expanded(child:OutlinedButton(onPressed:()=>setDriver(docs[i].id,{'frozen':!fr}),child:Text(fr?'فك التجميد':'تجميد 🔴'))),
+          IconButton(onPressed:()=>launchUrl(Uri.parse('https://wa.me/${d['phone'].toString().replaceAll('+','')}')),icon:const Icon(Icons.chat,color:Colors.green))])])));});})),
+          Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:SizedBox(width:double.infinity,child:FilledButton.icon(
+          style:FilledButton.styleFrom(backgroundColor:gold,foregroundColor:burgundy),
+          onPressed:()async{try{
+          var q=await db.collection('trip_videos').get();
+          if(q.docs.isEmpty){snack('لسه ما في فيديوهات');return;}
+          var docs=q.docs.toList()..sort((a,b)=>(((b.data()['likes']??0) as num).compareTo((a.data()['likes']??0) as num)));
+          var w=docs.first.data();String code='WIN${1000+Random().nextInt(9000)}';
+          await db.collection('prize_codes').add({'code':code,'phone':w['phone'],'customer':w['customer'],'videoId':docs.first.id,'likes':w['likes']??0,'used':false,'createdAt':FieldValue.serverTimestamp()});
+          await db.collection('trip_videos').doc(docs.first.id).update({'winner':true,'prizeCode':code});
+          snack('🏆 الفائز ${w['customer']} كود مشوارو المجاني $code');
+          await Share.share('🏆 مبروك ${w['customer']}! فيديوك كسب أجمل فيديو للرحلة في SudaX 🎬 جائزتك مشوار مجاني، اكتب الكود $code في خانة كود الخصم واطلب مشوارك 🚗');
+          }catch(_){snack('ما اتعلن الفائز، راجع النت');}},
+          icon:const Icon(Icons.emoji_events),label:const Text('🏆 إعلان فائز أجمل فيديو - مشوار مجاني')))),
+          Padding(padding:const EdgeInsets.fromLTRB(12,0,12,0),child:Row(children:[
+          Expanded(child:TextField(controller:bridgesC,decoration:const InputDecoration(labelText:'حالة الكباري - مثال: كبري النيل الأزرق زحمة',border:OutlineInputBorder()))),
+          const SizedBox(width:8),
+          FilledButton(onPressed:()async{try{await db.collection('ride_settings').doc('bridges').set({'text':bridgesC.text.trim()});snack('اتنشرت حالة الكباري ✅');}catch(_){}},child:const Text('نشر'))])),
+          Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+          Expanded(child:TextField(controller:newAdminPassC,obscureText:true,decoration:const InputDecoration(labelText:'كلمة سر إدارة جديدة',border:OutlineInputBorder()))),
+          const SizedBox(width:8),
+          FilledButton(onPressed:()async{if(newAdminPassC.text.length<6){snack('كلمة السر 6 خانات على الأقل');return;}
+          try{await db.collection('ride_settings').doc('admin').set({'passHash':hashPass(newAdminPassC.text)},SetOptions(merge:true));
+          newAdminPassC.clear();snack('اتغيرت كلمة سر الإدارة ✅');}catch(_){snack('ما اتغيرت');}},child:const Text('تغيير'))]))]);
+          Future<void> shootTripVideo()async{
+          var x=await ImagePicker().pickVideo(source:ImageSource.camera,maxDuration:const Duration(minutes:1));
+          if(x==null)return;
+          setState(()=>uploadingVideo=true);snack('الفيديو بيترفع، استنى شوية 🎬');
+          try{var ref=FirebaseStorage.instance.ref('trip_videos/${DateTime.now().millisecondsSinceEpoch}_${account!['phone']}.mp4');
+          await ref.putFile(File(x.path));String url=await ref.getDownloadURL();
+          await db.collection('trip_videos').add({'url':url,'customer':account!['name'],'phone':account!['phone'],
+          'state':state,'caption':captionC.text.trim(),'likes':0,'createdAt':FieldValue.serverTimestamp()});
+          captionC.clear();snack('فيديو رحلتك نزل ✅');setState(()=>showVideos=true);
+          }catch(_){snack('ما اترفع الفيديو، راجع النت أو قوانين التخزين');}
+          if(mounted)setState(()=>uploadingVideo=false);}
+          Widget videosPage()=>Column(children:[
+          Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+          const Expanded(child:Text('🎬 أجمل فيديو للرحلة',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:burgundy))),
+          OutlinedButton(onPressed:()=>setState(()=>showVideos=false),child:const Text('رجوع'))])),
+          Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
+          Expanded(child:TextField(controller:captionC,decoration:const InputDecoration(labelText:'اكتب عنوان فيديو رحلتك',border:OutlineInputBorder()))),
+          const SizedBox(width:8),
+          FilledButton.icon(onPressed:uploadingVideo?null:shootTripVideo,icon:const Icon(Icons.videocam),
+          label:Text(uploadingVideo?'بيترفع...':'صوّر دقيقة'))])),
+          const Padding(padding:EdgeInsets.symmetric(horizontal:12),child:Card(color:Color(0xFFFFF3CD),child:ListTile(
+          leading:Icon(Icons.emoji_events,color:gold,size:34),
+          title:Text('🏆 جائزة أجمل فيديو: مشوار مجاني',style:TextStyle(fontWeight:FontWeight.bold,color:burgundy)),
+          subtitle:Text('صوّر رحلتك دقيقة، واجمع أكتر لايكات، واكسب مشوارك الجاي مجاناً 🚗')))),
+          const SizedBox(height:10),
+          Expanded(child:StreamBuilder<QuerySnapshot>(
+          stream:db.collection('trip_videos').snapshots(),
+          builder:(c,snap){if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+          var docs=snap.data!.docs.toList();
+          docs.sort((a,b)=>(((b.data() as Map<String,dynamic>)['likes']??0) as num).compareTo(((a.data() as Map<String,dynamic>)['likes']??0) as num));
+          if(docs.isEmpty)return const Center(child:Text('لسه ما في فيديوهات، صوّر أول فيديو رحلة 🎬'));
+          return ListView.builder(itemCount:docs.length,itemBuilder:(c,i){
+          var d=docs[i].data() as Map<String,dynamic>;
+          return Card(margin:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if(i==0)const Padding(padding:EdgeInsets.all(10),child:Text('👑 أجمل فيديو للرحلة - جائزتو مشوار مجاني 🏆',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:gold))),
+          TripVideoPlayer(url:(d['url']??'').toString()),
+          ListTile(title:Text((d['caption']??'').toString().isEmpty?'رحلة ${d['customer']}':d['caption'],
+          style:const TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('${d['customer']} - ${d['state']??''}'),
+          trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+          IconButton(icon:const Icon(Icons.favorite,color:Colors.red),onPressed:()async{
+          try{await db.collection('trip_videos').doc(docs[i].id).update({'likes':FieldValue.increment(1)});}catch(_){}}),
+          Text('${d['likes']??0}',style:const TextStyle(fontWeight:FontWeight.bold))]))]));});}))]);
+          Widget authPage()=>ListView(padding:const EdgeInsets.all(20),children:[
+          const SizedBox(height:30),const Icon(Icons.directions_car,size:80,color:burgundy),
+          const Center(child:Text('SudaX | سودا إكس',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold,color:burgundy))),
+          const Center(child:Text('مشوارك علينا، وين ما كنت في السودان')),
+          const SizedBox(height:24),
+          SegmentedButton<String>(segments:const[ButtonSegment(value:'زبون',label:Text('زبون'),icon:Icon(Icons.person)),
+          ButtonSegment(value:'سائق',label:Text('سائق'),icon:Icon(Icons.directions_car))],
+          selected:{role},onSelectionChanged:(s)=>setState(()=>role=s.first)),
+          const SizedBox(height:16),
+          if(!loginMode)TextField(controller:nameC,decoration:const InputDecoration(labelText:'الاسم الكامل',border:OutlineInputBorder())),
+          const SizedBox(height:12),
+          TextField(controller:phoneC,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'رقم التلفون',border:OutlineInputBorder())),
+          const SizedBox(height:12),
+          TextField(controller:passC,obscureText:true,decoration:const InputDecoration(labelText:'كلمة السر',border:OutlineInputBorder())),
+          if(!loginMode&&role=='سائق')...[const SizedBox(height:12),
+          Align(alignment:Alignment.centerRight,child:Text('الولاية الشغال فيها: $driverState',style:const TextStyle(fontWeight:FontWeight.bold))),
+          SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[for(var st in states.keys)Padding(padding:const EdgeInsets.only(left:6),child:ChoiceChip(label:Text(st),selected:driverState==st,onSelected:(_)=>setState(()=>driverState=st)))])),
+          const SizedBox(height:12),
+          SegmentedButton<String>(segments:const[ButtonSegment(value:'سائق',label:Text('سائق')),ButtonSegment(value:'سائقة',label:Text('سائقة'))],selected:{gender},onSelectionChanged:(s)=>setState(()=>gender=s.first)),
+          const SizedBox(height:12),
+          SegmentedButton<String>(segments:const[ButtonSegment(value:'ركشة',label:Text('ركشة')),ButtonSegment(value:'عربية',label:Text('عربية')),ButtonSegment(value:'عربية كبيرة',label:Text('كبيرة'))],selected:{driverVehicle},onSelectionChanged:(s)=>setState(()=>driverVehicle=s.first)),
+          const SizedBox(height:12),
+          TextField(controller:carC,decoration:const InputDecoration(labelText:'نوع العربية ولونها',border:OutlineInputBorder())),
+          const SizedBox(height:12),
+          TextField(controller:plateC,decoration:const InputDecoration(labelText:'رقم اللوحة',border:OutlineInputBorder())),
+          const SizedBox(height:12),
+          Row(children:[Expanded(child:OutlinedButton.icon(onPressed:()=>pickDoc(true),icon:Icon(licPath==null?Icons.badge:Icons.check_circle,color:licPath==null?burgundy:Colors.green),label:Text(licPath==null?'صورة رخصة القيادة':'الرخصة اترفعت ✅'))),
+          const SizedBox(width:8),
+          Expanded(child:OutlinedButton.icon(onPressed:()=>pickDoc(false),icon:Icon(carLicPath==null?Icons.directions_car:Icons.check_circle,color:carLicPath==null?burgundy:Colors.green),label:Text(carLicPath==null?'صورة ترخيص العربية':'الترخيص اترفع ✅')))]),
+          if(licPath!=null||carLicPath!=null)Padding(padding:const EdgeInsets.only(top:10),child:Row(children:[
+          if(licPath!=null)Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(File(licPath!),height:110,fit:BoxFit.cover))),
+          const SizedBox(width:8),
+          if(carLicPath!=null)Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(12),child:Image.file(File(carLicPath!),height:110,fit:BoxFit.cover)))]))],
+          if(msg.isNotEmpty)Padding(padding:const EdgeInsets.only(top:12),child:Text(msg,style:const TextStyle(color:Colors.red,fontWeight:FontWeight.bold))),
+          const SizedBox(height:20),
+          FilledButton(onPressed:loginMode?login:register,child:Text(loginMode?'دخول':'تسجيل مرة واحدة')),
+          TextButton(onPressed:()=>setState((){loginMode=!loginMode;msg='';}),
+          child:Text(loginMode?'ما عندك حساب؟ سجل':'عندك حساب؟ ادخل'))]);
+          Widget customerPage()=>mode=='سفريات'?intercityPage():Column(children:[
+          Padding(padding:const EdgeInsets.fromLTRB(14,10,14,0),child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+          const Text('ولايتك: ',style:TextStyle(fontWeight:FontWeight.bold)),
+          for(var st in states.keys)Padding(padding:const EdgeInsets.only(left:6),child:ChoiceChip(label:Text(st),selected:state==st,onSelected:(_){setState(()=>state=st);mapC.move(states[st]!,13);}))]))),
+          Padding(padding:const EdgeInsets.fromLTRB(14,10,14,0),child:SegmentedButton<String>(segments:const[ButtonSegment(value:'مشوار',label:Text('🚗 مشوار')),ButtonSegment(value:'طرد',label:Text('📦 طرد')),ButtonSegment(value:'سفريات',label:Text('🚌 سفريات'))],selected:{mode},onSelectionChanged:(s)=>setState(()=>mode=s.first))),
+          if(bridges.isNotEmpty)Padding(padding:const EdgeInsets.fromLTRB(14,8,14,0),child:Card(color:Colors.amber.shade100,child:ListTile(leading:const Icon(Icons.traffic,color:burgundy),title:Text('حالة الكباري: $bridges',style:const TextStyle(fontWeight:FontWeight.bold))))),
+          Expanded(child:mapWidget(pickDest:true)),
+          Padding(padding:const EdgeInsets.all(14),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+          for(var lm in ['السوق العربي','مطار الخرطوم','السوق الشعبي أم درمان','بحري المحطة الوسطى','جامعة الخرطوم','الميناء البري','سوق ليبيا','الكلاكلة اللفة'])
+          Padding(padding:const EdgeInsets.only(left:6),child:ActionChip(label:Text(lm),onPressed:()=>setState(()=>destC.text=lm)))])),
+          const SizedBox(height:10),
+          SegmentedButton<String>(segments:const[ButtonSegment(value:'ركشة',label:Text('🛺 ركشة')),ButtonSegment(value:'عربية',label:Text('🚗 عربية')),ButtonSegment(value:'عربية كبيرة',label:Text('🚐 كبيرة'))],selected:{vehicle},onSelectionChanged:(s)=>setState(()=>vehicle=s.first)),
+          const SizedBox(height:10),
+          SegmentedButton<String>(segments:const[ButtonSegment(value:'كاش',label:Text('💵 كاش')),ButtonSegment(value:'بنكك',label:Text('📱 بنكك'))],selected:{pay},onSelectionChanged:(s)=>setState(()=>pay=s.first)),
+          Row(children:[Expanded(child:SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('عايزة سائقة 👩'),value:onlyWomen,onChanged:(v)=>setState(()=>onlyWomen=v))),
+          Expanded(child:TextField(controller:promoC,decoration:const InputDecoration(labelText:'كود الخصم',hintText:'SUDAX10',border:OutlineInputBorder())))]),
+          const SizedBox(height:10),
+          TextField(controller:destC,decoration:const InputDecoration(labelText:'ماشي وين؟ اكتب اسم المكان ودوسو في الخريطة',border:OutlineInputBorder(),prefixIcon:Icon(Icons.flag))),
+          const SizedBox(height:10),
+          if(dest!=null&&me!=null)Text('المسافة ${distKm(me!,dest!).toStringAsFixed(1)} كم - $vehicle - السعر التقريبي ${rideFare(distKm(me!,dest!))} جنيه',
+          style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold,color:burgundy)),
+          const SizedBox(height:10),
+          Row(children:[Expanded(child:OutlinedButton.icon(onPressed:uploadingVideo?null:shootTripVideo,icon:const Icon(Icons.videocam,color:Colors.red),label:Text(uploadingVideo?'الفيديو بيترفع...':'🎬 صوّر فيديو رحلتك دقيقة'))),
+          const SizedBox(width:8),
+          Expanded(child:OutlinedButton.icon(onPressed:()=>setState(()=>showVideos=true),icon:const Icon(Icons.emoji_events,color:gold),label:const Text('أجمل فيديو')))]),
+          const SizedBox(height:10),
+          if(myRideId==null)Row(children:[
+          Expanded(child:FilledButton.icon(onPressed:requestRide,icon:const Icon(Icons.directions_car),label:const Text('اطلب عربية'))),
+          const SizedBox(width:8),
+          IconButton.filled(onPressed:locate,icon:const Icon(Icons.my_location))])
+          else myRideCard()]))]);
+          Widget myRideCard()=>StreamBuilder<DocumentSnapshot>(
+          stream:db.collection('rides').doc(myRideId).snapshots(),
+          builder:(c,s){if(!s.hasData||!s.data!.exists)return const Text('بنفتش ليك سائق...');
+          var d=s.data!.data() as Map<String,dynamic>;String st=d['status']??'waiting';
+          String label={'waiting':'بنفتش ليك أقرب سائق ⏳','accepted':'السائق جاييك في الطريق 🚗',
+          'started':'رحلتك بدت، توصلو بالسلامة','done':'وصلت بالسلامة ✅','cancelled':'الرحلة اتلغت'}[st]??st;
+          return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
+          Text(label,style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:burgundy)),
+          Text('السعر ${d['fare']} جنيه - ${d['vehicle']??'عربية'} - الدفع ${d['pay']??'كاش'} - ${d['destName']??''}'),
+          if((d['code']??'').toString().isNotEmpty)Text('كود الأمان: ${d['code']}  قولو للسائق قبل ما تتحركو 🔐',style:const TextStyle(fontSize:16,fontWeight:FontWeight.bold,color:Colors.green)),
+          Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+          OutlinedButton.icon(onPressed:()=>launchUrl(Uri.parse('https://wa.me/?text=${Uri.encodeComponent('أنا في رحلة سودا إكس مع ${d['driver']} عربية ${d['car']} لوحة ${d['plate']} ماشي ${d['destName']} كود الأمان ${d['code']}')}')),icon:const Icon(Icons.share),label:const Text('شارك رحلتك')),
+          const SizedBox(width:8),
+          FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:Colors.red),onPressed:()=>launchUrl(Uri.parse('https://wa.me/${ownerPhone.replaceAll('+','')}?text=${Uri.encodeComponent('طوارئ في رحلة سودا إكس! أنا ${account!['name']} ${account!['phone']} مع السائق ${d['driver']} ${d['driverPhone']} لوحة ${d['plate']}')}')),icon:const Icon(Icons.sos),label:const Text('طوارئ'))]),
+          if((d['driver']??'').toString().isNotEmpty)
+          Text('السائق: ${d['driver']} - ${d['car']} - لوحة ${d['plate']}'),
+          const SizedBox(height:8),
+          Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+          if((d['driverPhone']??'').toString().isNotEmpty)
+          FilledButton.icon(onPressed:()=>launchUrl(Uri.parse('tel:${d['driverPhone']}')),icon:const Icon(Icons.call),label:const Text('اتصل بالسائق')),
+          const SizedBox(width:8),
+          if(st=='waiting'||st=='accepted')
+          OutlinedButton(onPressed:()async{await rideStatus(myRideId!,'cancelled');setState(()=>myRideId=null);},child:const Text('إلغاء')),
+          if(st=='done')Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+          const Text('قيّم السائق: '),
+          for(int i=1;i<=5;i++)IconButton(padding:EdgeInsets.zero,constraints:const BoxConstraints(),icon:Icon(Icons.star,color:(d['rating']??0)>=i?gold:Colors.grey),onPressed:()async{try{await db.collection('rides').doc(myRideId).update({'rating':i});snack('شكراً على تقييمك ⭐');}catch(_){}})]),
+          if(st=='done'||st=='cancelled')
+          FilledButton(onPressed:()=>setState((){myRideId=null;dest=null;}),child:const Text('مشوار جديد'))])])));});
+          Widget intercityPage(){const cities=['الخرطوم','أم درمان','مدني','عطبرة','بورتسودان','كسلا','القضارف','الأبيض','دنقلا','شندي','كوستي','الدمازين','سنار','الفاشر','نيالا','الجنينة','زالنجي','الضعين','كادقلي','الفولة'];
+          return ListView(padding:const EdgeInsets.all(16),children:[
+          SegmentedButton<String>(segments:const[ButtonSegment(value:'مشوار',label:Text('🚗 مشوار')),ButtonSegment(value:'طرد',label:Text('📦 طرد')),ButtonSegment(value:'سفريات',label:Text('🚌 سفريات'))],selected:{mode},onSelectionChanged:(s)=>setState(()=>mode=s.first)),
+          const SizedBox(height:20),
+          const Text('سفريات بين المدن 🚌',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold,color:burgundy)),
+          const Text('احجز مقعدك، والسائقين المسافرين بيقبلو طلبك'),
+          const SizedBox(height:16),
+          const Text('من وين',style:TextStyle(fontWeight:FontWeight.bold)),
+          Wrap(spacing:6,children:[for(var c in cities)ChoiceChip(label:Text(c),selected:fromCity==c,onSelected:(_)=>setState(()=>fromCity=c))]),
+          const SizedBox(height:14),
+          const Text('ماشي وين',style:TextStyle(fontWeight:FontWeight.bold)),
+          Wrap(spacing:6,children:[for(var c in cities)ChoiceChip(label:Text(c),selected:toCity==c,onSelected:(_)=>setState(()=>toCity=c))]),
+          const SizedBox(height:16),
+          TextField(controller:dateC,decoration:const InputDecoration(labelText:'يوم السفر والساعة - مثال: بكرة 6 صباحاً',border:OutlineInputBorder())),
+          const SizedBox(height:14),
+          Row(children:[const Text('عدد المقاعد',style:TextStyle(fontWeight:FontWeight.bold)),const Spacer(),
+          IconButton(onPressed:()=>setState(()=>seats=seats>1?seats-1:1),icon:const Icon(Icons.remove_circle,color:burgundy)),
+          Text('$seats',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          IconButton(onPressed:()=>setState(()=>seats=seats<10?seats+1:10),icon:const Icon(Icons.add_circle,color:burgundy))]),
+          const SizedBox(height:20),
+          FilledButton.icon(onPressed:()async{if(fromCity==toCity){snack('اختار مدينة تانية ماشي ليها');return;}
+          try{await db.collection('intercity').add({'customer':account!['name'],'customerPhone':account!['phone'],'from':fromCity,'to':toCity,'when':dateC.text.trim(),'seats':seats,'status':'waiting','createdAt':FieldValue.serverTimestamp()});
+          snack('طلب السفرية اتبعت ✅ حنتصل بيك لمن سائق يقبل');}catch(_){snack('ما اتبعت، راجع النت');}},
+          icon:const Icon(Icons.event_seat),label:const Text('احجز مقعد'))]);}
+          Widget driverPage()=>Column(children:[
+          Expanded(child:mapWidget()),
+          StreamBuilder<QuerySnapshot>(stream:db.collection('rides').where('driverPhone',isEqualTo:account!['phone']).where('status',isEqualTo:'done').snapshots(),
+          builder:(c,snap){int total=0;int n=0;if(snap.hasData){for(var d in snap.data!.docs){total+=((d.data() as Map<String,dynamic>)['fare'] as num).toInt();n++;}}
+          return Card(margin:const EdgeInsets.fromLTRB(14,10,14,0),color:burgundy,child:ListTile(
+          leading:const Icon(Icons.payments,color:gold,size:34),
+          title:Text('رحلاتك المكتملة $n - دخلك $total جنيه',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+          subtitle:Text('عمولة التطبيق ${(total*commission).round()} - الصافي ليك ${total-(total*commission).round()}',style:const TextStyle(color:gold))));}),
+          Padding(padding:const EdgeInsets.all(14),child:Row(children:[
+          Expanded(child:Text(online?'إنت متصل وبتستقبل طلبات 🟢':'إنت غير متصل 🔴',
+          style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
+          Switch(value:online,onChanged:setOnline)])),
+          SizedBox(height:300,child:online?waitingRides():const Center(child:Text('شغل الاتصال فوق عشان تجيك الطلبات')))]);
+          Widget waitingRides()=>StreamBuilder<QuerySnapshot>(
+          stream:db.collection('rides').where('status',whereIn:['waiting','accepted','started']).snapshots(),
+          builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());
+          var docs=s.data!.docs.where((d){var x=d.data() as Map<String,dynamic>;
+          return x['driverPhone']==account!['phone']||(x['status']=='waiting'&&(x['state']==null||x['state']==account!['state'])&&(x['onlyWomen']!=true||account!['gender']=='سائقة'));}).toList();
+          docs.sort((a,b){var x=a.data() as Map<String,dynamic>;var y=b.data() as Map<String,dynamic>;
+          double dx=me==null?0:distKm(me!,LatLng((x['fromLat'] as num).toDouble(),(x['fromLng'] as num).toDouble()));
+          double dy=me==null?0:distKm(me!,LatLng((y['fromLat'] as num).toDouble(),(y['fromLng'] as num).toDouble()));
+          return dx.compareTo(dy);});
+          if(docs.isEmpty)return const Center(child:Text('ما في طلبات هسي، خليك متصل'));
+          return ListView.builder(itemCount:docs.length,itemBuilder:(c,i){
+          var d=docs[i].data() as Map<String,dynamic>;String id=docs[i].id;String st=d['status'];
+          double away=me==null?0:distKm(me!,LatLng((d['fromLat'] as num).toDouble(),(d['fromLng'] as num).toDouble()));
+          int fare=(d['fare'] as num).toInt();
+          return Card(margin:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:ListTile(
+          leading:const Icon(Icons.person_pin_circle,color:burgundy,size:36),
+          title:Text('${d['customer']} - ماشي ${d['destName']??''}',style:const TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('${d['freeRide']==true?'🎁 مشوار مجاني جائزة فيديو - الإدارة بتحاسبك\n':''}${d['vehicle']??'عربية'} - الدفع ${d['pay']??'كاش'} - كود الأمان ${d['code']??''}\nالزبون بعيد ${away.toStringAsFixed(1)} كم - المشوار ${(d['km'] as num).toStringAsFixed(1)} كم\nالسعر $fare جنيه - عمولة التطبيق ${(fare*commission).round()} - ليك ${fare-(fare*commission).round()}'),
+          isThreeLine:true,
+          trailing:st=='waiting'
+          ?FilledButton(onPressed:()=>acceptRide(id),child:const Text('اقبل'))
+          :st=='accepted'
+          ?FilledButton(onPressed:()=>rideStatus(id,'started'),child:const Text('بديت الرحلة'))
+          :FilledButton(onPressed:()=>rideStatus(id,'done'),child:const Text('وصلنا'))));});});
+          @override Widget build(BuildContext c)=>Scaffold(
+          appBar:AppBar(title:GestureDetector(onLongPress:openAdmin,child:const Text('SudaX | سودا إكس')),actions:[
+          IconButton(tooltip:'ادعو أصحابك',icon:const Icon(Icons.share),onPressed:()=>Share.share('جرّب SudaX سودا إكس 🚗 ركشة وعربية وسفريات بين المدن، وأول مشوار بخصم 10% بالكود SUDAX10')),
+          if(account!=null)IconButton(tooltip:'خروج',icon:const Icon(Icons.logout),onPressed:()async{
+          await setOnline(false);account=null;await saveAccount();setState((){});})]),
+          body:showVideos?videosPage():showAdmin?adminPage():account==null?authPage():account!['role']=='سائق'?driverGate():customerPage());}
+          Widget driverGate()=>StreamBuilder<DocumentSnapshot>(
+          stream:db.collection('ride_users').doc('سائق_${account!['phone']}').snapshots(),
+          builder:(c,s){if(!s.hasData||!s.data!.exists)return driverPage();
+          var d=s.data!.data() as Map<String,dynamic>;
+          if(d['frozen']==true)return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Icon(Icons.block,size:80,color:Colors.red),
+          const Text('حسابك مجمد من الإدارة 🔴',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+          const Text('ما بتقدر تستقبل طلبات، كلم الإدارة في الواتساب'),
+          const SizedBox(height:16),
+          FilledButton.icon(onPressed:()=>launchUrl(Uri.parse('https://wa.me/${ownerPhone.replaceAll('+','')}?text=${Uri.encodeComponent('حسابي مجمد في سودا إكس ${account!['phone']}')}')),icon:const Icon(Icons.chat),label:const Text('كلم الإدارة'))])));
+          if(d['approved']!=true)return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Icon(Icons.hourglass_top,size:80,color:gold),
+          const Text('منتظر اعتماد الإدارة 🟡',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+          const Text('مستنداتك وصلت، أول ما الإدارة تراجع رخصتك وترخيص عربيتك وتوافق حتشتغل طوالي بدون ما تسجل تاني')])));
+          return driverPage();});
+          class TripVideoPlayer extends StatefulWidget{final String url;const TripVideoPlayer({super.key,required this.url});
+          @override State<TripVideoPlayer> createState()=>_TVP();}
+          class _TVP extends State<TripVideoPlayer>{VideoPlayerController? vc;
+          @override void initState(){super.initState();vc=VideoPlayerController.networkUrl(Uri.parse(widget.url))..initialize().then((_){if(mounted)setState((){});});}
+          @override void dispose(){vc?.dispose();super.dispose();}
+          @override Widget build(BuildContext c)=>GestureDetector(onTap:(){if(vc==null)return;setState(()=>vc!.value.isPlaying?vc!.pause():vc!.play());},
+          child:AspectRatio(aspectRatio:vc!=null&&vc!.value.isInitialized?vc!.value.aspectRatio:16/9,
+          child:Stack(fit:StackFit.expand,children:[if(vc!=null&&vc!.value.isInitialized)VideoPlayer(vc!) else const ColoredBox(color:Colors.black),
+          if(vc==null||!vc!.value.isPlaying)const Center(child:Icon(Icons.play_circle_fill,size:64,color:Colors.white))])));}
+          EOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android
+        run: |
+          cp lib/main.dart /tmp/main.dart
+          cp pubspec.yaml /tmp/pubspec.yaml
+          flutter create --project-name sudax --org com.sudasheek --platforms=android .
+          cp /tmp/main.dart lib/main.dart
+          cp /tmp/pubspec.yaml pubspec.yaml
+          cat > /tmp/icon.b64 <<'ICON'
+          iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAMAAABrrFhUAAABgFBMVEX+8cT96a/63Zz0z4buyobqwXfmt2rfsmzZqF7PmVDDjUy6
+          fUOrdECeWT2iIE2SBTWRBDRyNidlFh2HBCpSBxWfA0iJAyuIAiqGAyuHAymGAymHAimGAyiFAieDAymEAyeCAyeDAiaBAiZ/AyaB
+          AiV+Aid+AiV9AiR6AiV4AiN0AiJxAiFqAh5kAhxTAhWdAUh9ASR7ASR5ASN6ASJ3ASN3ASJ2ASJ2ASFzASJzASBxASByAR5vASJv
+          AR9uAR9uAR5rASFsAR5qAR5uAR1pARxnASBoAR1mAR1nARxlARxkARxlARpiARtgARteARthARleARleARhdARlbARhbARdYARhY
+          ARVWARdUARZUARU+AQ/9ALv8ALr7ALt7ACN4ACJzACJwAB9uACBvAB1rAB1pAB9pAB1nAB1oABxmABxjABxkABtiABtmABliABlh
+          ABtgABlfABpfABldABpfABddABdcABZaABhYABdWABhYABVVABdVABZVABRTABVEABA74EL+AAB2W0lEQVR42pVdC0OS2dYuL6EI
+          NWBl2l0rb9CUWt5SUziKgiKK2pTlmKQogqCAimJ//VvPWmu/74s155uzz+StZk7r2et+2ze+fv3yZXPz69fNzS9fvvL5Ql98uXbo
+          tzdv37t3788//7xD54/aY37g/J07vzm//6kc+Q/f+dP67k/5pcfx5X8598yhv+6m/MVrKbIplM9fv94QAL4YAPTPySf5b2xuEuEP
+          Xo5MToVCocnpyampiYkpfKCzvT0+PjY2MjJKn0dwRsfH8dXoyPuR98Nb79/39b2n0/d+aIvOu3f4uDX4bWBgcGBg4C39Guh52939
+          5k0XnRevXnW9fPXqzZs3r151dtIPOvm86Hz27LnjPKHz+PHjjocdHY8e0a+Hba2trQ8ePXr4+FFHW1v7o6ftjx613//jzr17txkE
+          iyj+2lBngPhyQ3DAT8EHX22YBCG69z/6psOp0NTODpM8NjbRT2ds7O8R+vT336Oj9GuEfv09MjTUR3SPjg4T8e97h4aG3vUO9b7f
+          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
+          YII=
+          ICON
+          base64 -d /tmp/icon.b64 > /tmp/ic_launcher.png
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p android/app/src/main/res/mipmap-$d; cp /tmp/ic_launcher.png android/app/src/main/res/mipmap-$d/ic_launcher.png; done
+          perl -0pi -e 's#</manifest>#<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.INTERNET"/></manifest>#' android/app/src/main/AndroidManifest.xml
+          if [ -f android/app/build.gradle.kts ]; then
+            printf '\nandroid { lint { checkReleaseBuilds = false } }\n' >> android/app/build.gradle.kts
+          else
+            printf '\nandroid { lintOptions { checkReleaseBuilds false } }\n' >> android/app/build.gradle
+          fi
+      - run: flutter pub get
+      - name: Build Android APK
+        run: flutter build apk --release
+      - name: Upload Android
+        uses: actions/upload-artifact@v4
+        with:
+          name: SudaX-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
