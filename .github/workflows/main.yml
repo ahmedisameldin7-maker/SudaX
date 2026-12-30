@@ -55,7 +55,7 @@ jobs:
           import 'package:cloud_firestore/cloud_firestore.dart';
           import 'package:firebase_storage/firebase_storage.dart';
           import 'package:video_player/video_player.dart';
-          const fbOptions=FirebaseOptions(apiKey:'AIzaSyCpe_bxOGUEKhhsfIWqm-d7z3FBVHWGKf0',appId:'1:473794654031:android:f93021a8e2d389b32a5f3a',messagingSenderId:'473794654031',projectId:'sudasheek',storageBucket:'sudasheek.firebasestorage.app');
+          const fbOptions=FirebaseOptions(apiKey:'AIzaSyD75kFrfk2kXedELYth4h1GUqA4fGplkE0',appId:'1:832021222716:android:7e3485298ebb938db27a39',messagingSenderId:'832021222716',projectId:'sudax-c4438',storageBucket:'sudax-c4438.firebasestorage.app');
           FirebaseFirestore get db=>FirebaseFirestore.instance;
           const burgundy=Color(0xFF6B1229);const gold=Color(0xFFC9A227);const cream=Color(0xFFFFF8EE);
           const states={'الخرطوم':LatLng(15.5007,32.5599),'الجزيرة':LatLng(14.4012,33.5199),'نهر النيل':LatLng(17.7022,33.9844),'البحر الأحمر':LatLng(19.6158,37.2164),'كسلا':LatLng(15.4500,36.4000),'القضارف':LatLng(14.0333,35.3833),'النيل الأبيض':LatLng(13.1644,32.6639),'النيل الأزرق':LatLng(11.7833,34.3500),'سنار':LatLng(13.5500,33.6000),'شمال كردفان':LatLng(13.1833,30.2167),'جنوب كردفان':LatLng(11.0167,29.6333),'غرب كردفان':LatLng(11.7000,28.4167),'شمال دارفور':LatLng(13.6333,25.3500),'جنوب دارفور':LatLng(12.0500,24.8833),'غرب دارفور':LatLng(13.4500,22.4333),'وسط دارفور':LatLng(12.9000,23.4667),'شرق دارفور':LatLng(11.4667,26.1667),'الشمالية':LatLng(19.1667,30.4833)};
