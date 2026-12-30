@@ -59,7 +59,7 @@ jobs:
           FirebaseFirestore get db=>FirebaseFirestore.instance;
           const burgundy=Color(0xFF6B1229);const gold=Color(0xFFC9A227);const cream=Color(0xFFFFF8EE);
           const states={'الخرطوم':LatLng(15.5007,32.5599),'الجزيرة':LatLng(14.4012,33.5199),'نهر النيل':LatLng(17.7022,33.9844),'البحر الأحمر':LatLng(19.6158,37.2164),'كسلا':LatLng(15.4500,36.4000),'القضارف':LatLng(14.0333,35.3833),'النيل الأبيض':LatLng(13.1644,32.6639),'النيل الأزرق':LatLng(11.7833,34.3500),'سنار':LatLng(13.5500,33.6000),'شمال كردفان':LatLng(13.1833,30.2167),'جنوب كردفان':LatLng(11.0167,29.6333),'غرب كردفان':LatLng(11.7000,28.4167),'شمال دارفور':LatLng(13.6333,25.3500),'جنوب دارفور':LatLng(12.0500,24.8833),'غرب دارفور':LatLng(13.4500,22.4333),'وسط دارفور':LatLng(12.9000,23.4667),'شرق دارفور':LatLng(11.4667,26.1667),'الشمالية':LatLng(19.1667,30.4833)};
-          const baseFare=1500;const perKm=800;const commission=0.10;const ownerPhone='+249918771997';
+          const baseFare=1500;const perKm=800;const ownerPhone='+249918771997';
           Map<String,dynamic>? account;
           String normPhone(String x){x=x.replaceAll(RegExp(r'[^0-9+]'),'');if(x.startsWith('+249'))return x;if(x.startsWith('249'))return '+$x';if(x.startsWith('0'))return '+249${x.substring(1)}';return x;}
           String hashPass(String x)=>sha256.convert(utf8.encode('sudax:$x')).toString();
@@ -78,7 +78,7 @@ jobs:
           home:const Directionality(textDirection:TextDirection.rtl,child:Home()));}
           class Home extends StatefulWidget{const Home({super.key});@override State<Home> createState()=>_S();}
           class _S extends State<Home>{
-          String role='زبون';String vehicle='عربية';String mode='مشوار';bool onlyWomen=false;String gender='سائق';String state='الخرطوم';String driverState='الخرطوم';String fromCity='الخرطوم';String toCity='مدني';int seats=1;String bridges='';final promoC=TextEditingController();final dateC=TextEditingController();String pay='كاش';String driverVehicle='عربية';
+          String role='زبون';String vehicle='عربية';String mode='مشوار';bool onlyWomen=false;String gender='سائق';String state='الخرطوم';String driverState='الخرطوم';String fromCity='الخرطوم';String toCity='مدني';int seats=1;String bridges='';double commission=0.10;String bankAccount='';int minTopup=5000;String? receiptPath;int myBalance=0;final promoC=TextEditingController();final dateC=TextEditingController();String pay='كاش';String driverVehicle='عربية';
           double vehMult()=>vehicle=='ركشة'?0.55:vehicle=='عربية كبيرة'?1.6:1.0;
           int rideFare(double km){int f=(fareFor(km)*(mode=='طرد'?0.6:vehMult())).round();if(promoC.text.trim().toUpperCase()=='SUDAX10')f=(f*0.9).round();return f;}bool loginMode=false;String msg='';
           final nameC=TextEditingController();final phoneC=TextEditingController();final passC=TextEditingController();
@@ -89,7 +89,7 @@ jobs:
           LatLng? me;LatLng? dest;bool online=false;Timer? timer;String? myRideId;
           final mapC=MapController();
           void snack(String x)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(x)));
-          @override void initState(){super.initState();locate();try{db.collection('ride_settings').doc('bridges').snapshots().listen((d){if(mounted)setState(()=>bridges=(d.data()?['text']??'').toString());},onError:(_){});}catch(_){}}
+          @override void initState(){super.initState();locate();try{db.collection('ride_settings').doc('bridges').snapshots().listen((d){if(mounted)setState(()=>bridges=(d.data()?['text']??'').toString());},onError:(_){});db.collection('ride_settings').doc('config').snapshots().listen((d){var x=d.data();if(x!=null&&mounted)setState((){commission=((x['commissionPercent']??10) as num)/100;bankAccount=(x['bankAccount']??'').toString();minTopup=((x['minTopup']??5000) as num).toInt();});},onError:(_){});}catch(_){}}
           @override void dispose(){timer?.cancel();super.dispose();}
           Future<void> locate()async{try{
           var perm=await Geolocator.checkPermission();
@@ -144,10 +144,30 @@ jobs:
           'name':account!['name'],'phone':account!['phone'],'car':account!['car']??'','plate':account!['plate']??'',
           'lat':me!.latitude,'lng':me!.longitude,'online':true,'updatedAt':FieldValue.serverTimestamp()},SetOptions(merge:true));}catch(_){}}
           Future<void> acceptRide(String id)async{
-          try{await db.runTransaction((t)async{var ref=db.collection('rides').doc(id);var s=await t.get(ref);
+          try{int charged=0;await db.runTransaction((t)async{var ref=db.collection('rides').doc(id);var s=await t.get(ref);
           if(s.data()?['status']!='waiting')throw 'taken';
-          t.update(ref,{'status':'accepted','driver':account!['name'],'driverPhone':account!['phone'],'car':account!['car']??'','plate':account!['plate']??''});});
-          snack('قبلت الرحلة، اتحرك على الزبون');}catch(_){snack('سائق تاني سبقك على الرحلة دي');}}
+          int fare=((s.data()?['fare']??0) as num).toInt();charged=(fare*commission).round();
+          var uref=db.collection('ride_users').doc('سائق_${account!['phone']}');var u=await t.get(uref);
+          int bal=((u.data()?['balance']??0) as num).toInt();
+          if(bal<charged)throw 'balance';
+          t.update(uref,{'balance':bal-charged});
+          t.update(ref,{'status':'accepted','driver':account!['name'],'driverPhone':account!['phone'],'car':account!['car']??'','plate':account!['plate']??'','commissionCharged':charged,'commissionPercent':(commission*100).round()});});
+          snack('قبلت الرحلة ✅ اتخصمت نسبة الإدارة $charged جنيه من وديعتك');}catch(e){snack(e.toString().contains('balance')?'وديعتك ما بتكفي نسبة المشوار ده، اشحن وديعتك أول 💰':'سائق تاني سبقك على الرحلة دي');}}
+          Future<void> topupDialog()async{final amtC=TextEditingController();receiptPath=null;
+          await showDialog(context:context,builder:(d)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(title:const Text('شحن الوديعة 💰'),
+          content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Text('وديعتك الحالية $myBalance جنيه\nنسبة الإدارة ${(commission*100).round()}% بتتخصم من الوديعة مع كل مشوار تقبلو، وعلى حسب وديعتك بتشتغل.\nحوّل بنكك في حساب الإدارة:\n${bankAccount.isEmpty?'اسأل الإدارة عن رقم الحساب':bankAccount}\nأقل شحن $minTopup جنيه'),
+          const SizedBox(height:10),
+          TextField(controller:amtC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'المبلغ الحولتو بالجنيه',border:OutlineInputBorder())),
+          const SizedBox(height:10),
+          if(receiptPath!=null)ClipRRect(borderRadius:BorderRadius.circular(10),child:Image.file(File(receiptPath!),height:140,fit:BoxFit.cover)),
+          OutlinedButton.icon(onPressed:()async{var x=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,imageQuality:65);if(x!=null)setD(()=>receiptPath=x.path);},icon:const Icon(Icons.receipt),label:const Text('صورة إشعار التحويل'))])),
+          actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),
+          FilledButton(onPressed:()async{int amt=int.tryParse(amtC.text.trim())??0;
+          if(amt<minTopup){snack('أقل شحن $minTopup جنيه');return;}
+          if(receiptPath==null){snack('ارفع صورة الإشعار أول');return;}
+          try{await db.collection('ride_users').doc('سائق_${account!['phone']}').update({'pendingTopup':amt,'topupReceiptImg':await imgB64(receiptPath),'topupStatus':'منتظر تأكيد الإدارة'});
+          if(context.mounted)Navigator.pop(d);snack('طلب الشحن وصل الإدارة ✅ أول ما تأكد بتنزل في وديعتك');}catch(_){snack('ما اتبعت، راجع النت');}},child:const Text('إرسال للإدارة'))])));}
           Future<void> rideStatus(String id,String st)async{
           try{await db.collection('rides').doc(id).update({'status':st});}catch(_){}}
           Widget mapWidget({bool pickDest=false,List<Marker> extra=const[]}){
@@ -160,7 +180,7 @@ jobs:
           if(me!=null)Marker(point:me!,width:44,height:44,child:const Icon(Icons.my_location,color:Colors.blue,size:36)),
           if(dest!=null)Marker(point:dest!,width:44,height:44,child:const Icon(Icons.location_on,color:Colors.red,size:40)),
           ...extra])]);}
-          bool showAdmin=false;bool showVideos=false;bool uploadingVideo=false;final captionC=TextEditingController();final adminPassC=TextEditingController();final bridgesC=TextEditingController();final newAdminPassC=TextEditingController();
+          bool showAdmin=false;bool showVideos=false;bool uploadingVideo=false;final captionC=TextEditingController();final adminPassC=TextEditingController();final bridgesC=TextEditingController();final complaintC=TextEditingController();final commC=TextEditingController();final bankC=TextEditingController();final minTopupC=TextEditingController();final newAdminPassC=TextEditingController();
           Future<void> openAdmin()async{adminPassC.clear();
           await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('دخول الإدارة'),
           content:TextField(controller:adminPassC,obscureText:true,decoration:const InputDecoration(labelText:'كلمة سر الإدارة')),
@@ -177,9 +197,29 @@ jobs:
           if(b64.isNotEmpty)ClipRRect(borderRadius:BorderRadius.circular(10),child:Image.memory(base64Decode(b64),height:110,fit:BoxFit.cover))
           else const SizedBox(height:110,child:Icon(Icons.image_not_supported,size:44,color:Colors.grey)),
           Text(label,style:const TextStyle(fontSize:12,fontWeight:FontWeight.bold))]));
-          Widget adminPage()=>Column(children:[
+          Future<void> openComplaint()async{complaintC.clear();
+await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('رفع شكوى 📩'),
+content:TextField(controller:complaintC,maxLines:4,decoration:const InputDecoration(labelText:'اكتب شكواك: سائق، مشوار، سعر، أي مخالفة',border:OutlineInputBorder())),
+actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),
+FilledButton(onPressed:()async{if(complaintC.text.trim().isEmpty)return;
+try{await db.collection('ride_complaints').add({'name':account?['name']??'','phone':account?['phone']??'','role':account?['role']??'','text':complaintC.text.trim(),'status':'جديدة','createdAt':FieldValue.serverTimestamp()});
+if(context.mounted)Navigator.pop(d);snack('شكواك وصلت الإدارة ✅');}catch(_){snack('ما اتبعتت، راجع النت');}},child:const Text('إرسال الشكوى'))]));}
+Future<void> adminComplaints()async{
+await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('الشكاوى 📩'),
+content:SizedBox(width:double.maxFinite,height:420,child:StreamBuilder<QuerySnapshot>(
+stream:db.collection('ride_complaints').snapshots(),
+builder:(c,snap){if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+var docs=snap.data!.docs;if(docs.isEmpty)return const Center(child:Text('ما في شكاوى ✅'));
+return ListView.builder(itemCount:docs.length,itemBuilder:(c,i){var x=docs[i].data() as Map<String,dynamic>;
+return Card(child:ListTile(title:Text('${x['name']} - ${x['phone']} (${x['role']})',style:const TextStyle(fontWeight:FontWeight.bold)),
+subtitle:Text('${x['text']}\nالحالة: ${x['status']??'جديدة'}'),isThreeLine:true,
+trailing:IconButton(icon:const Icon(Icons.check_circle,color:Colors.green),onPressed:()async{try{await db.collection('ride_complaints').doc(docs[i].id).update({'status':'اتعالجت ✅'});}catch(_){}})));});})),
+actions:[FilledButton(onPressed:()=>Navigator.pop(d),child:const Text('قفل'))]));}
+Widget adminPage()=>Column(children:[
           Padding(padding:const EdgeInsets.all(12),child:Row(children:[
           const Expanded(child:Text('إدارة السائقين',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:burgundy))),
+          FilledButton.icon(onPressed:adminComplaints,icon:const Icon(Icons.mail),label:const Text('الشكاوى')),
+          const SizedBox(width:8),
           OutlinedButton(onPressed:()=>setState(()=>showAdmin=false),child:const Text('رجوع'))])),
           Expanded(child:StreamBuilder<QuerySnapshot>(
           stream:db.collection('ride_users').where('role',isEqualTo:'سائق').snapshots(),
@@ -193,6 +233,8 @@ jobs:
           Text('${d['name']} - ${d['phone']}',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
           Text('${d['car']} - لوحة ${d['plate']}'),
           Text(fr?'🔴 مجمد':ap?'🟢 معتمد وشغال':'🟡 منتظر الاعتماد',style:const TextStyle(fontWeight:FontWeight.bold)),
+          Text('💰 وديعتو: ${d['balance']??0} جنيه${((d['pendingTopup']??0) as num)>0?'\n🟡 طالب شحن ${d['pendingTopup']} جنيه - ${d['topupStatus']??''}':''}',style:const TextStyle(fontWeight:FontWeight.bold)),
+          if((d['topupReceiptImg']??'').toString().isNotEmpty&&((d['pendingTopup']??0) as num)>0)Row(children:[docImg((d['topupReceiptImg']??'').toString(),'إشعار شحن الوديعة')]),
           const SizedBox(height:8),
           Row(children:[docImg((d['licenseImg']??'').toString(),'رخصة القيادة'),const SizedBox(width:8),docImg((d['carLicenseImg']??'').toString(),'ترخيص العربية')]),
           const SizedBox(height:10),
@@ -200,7 +242,8 @@ jobs:
           Expanded(child:FilledButton(onPressed:()=>setDriver(docs[i].id,{'approved':!ap}),child:Text(ap?'إلغاء الاعتماد':'اعتماد ✅'))),
           const SizedBox(width:8),
           Expanded(child:OutlinedButton(onPressed:()=>setDriver(docs[i].id,{'frozen':!fr}),child:Text(fr?'فك التجميد':'تجميد 🔴'))),
-          IconButton(onPressed:()=>launchUrl(Uri.parse('https://wa.me/${d['phone'].toString().replaceAll('+','')}')),icon:const Icon(Icons.chat,color:Colors.green))])])));});})),
+          IconButton(onPressed:()=>launchUrl(Uri.parse('https://wa.me/${d['phone'].toString().replaceAll('+','')}')),icon:const Icon(Icons.chat,color:Colors.green))]),
+          if(((d['pendingTopup']??0) as num)>0)Padding(padding:const EdgeInsets.only(top:8),child:SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:Colors.green),onPressed:()=>setDriver(docs[i].id,{'balance':FieldValue.increment((d['pendingTopup'] as num).toInt()),'pendingTopup':0,'topupStatus':'اتأكد الشحن ✅'}),child:Text('تأكيد شحن ${d['pendingTopup']} جنيه في وديعتو 💰'))))])));});})),
           Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:SizedBox(width:double.infinity,child:FilledButton.icon(
           style:FilledButton.styleFrom(backgroundColor:gold,foregroundColor:burgundy),
           onPressed:()async{try{
@@ -214,6 +257,20 @@ jobs:
           await Share.share('🏆 مبروك ${w['customer']}! فيديوك كسب أجمل فيديو للرحلة في SudaX 🎬 جائزتك مشوار مجاني، اكتب الكود $code في خانة كود الخصم واطلب مشوارك 🚗');
           }catch(_){snack('ما اتعلن الفائز، راجع النت');}},
           icon:const Icon(Icons.emoji_events),label:const Text('🏆 إعلان فائز أجمل فيديو - مشوار مجاني')))),
+          Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(children:[
+          Text('نسبة الإدارة الحالية ${(commission*100).round()}% - أقل شحن وديعة $minTopup جنيه',style:const TextStyle(fontWeight:FontWeight.bold,color:burgundy)),
+          const SizedBox(height:8),
+          Row(children:[Expanded(child:TextField(controller:commC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'نسبة الإدارة %',hintText:'10',border:OutlineInputBorder()))),
+          const SizedBox(width:8),
+          Expanded(child:TextField(controller:minTopupC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'أقل شحن وديعة',hintText:'5000',border:OutlineInputBorder())))]),
+          const SizedBox(height:8),
+          Row(children:[Expanded(child:TextField(controller:bankC,decoration:const InputDecoration(labelText:'رقم حساب بنكك للإدارة',border:OutlineInputBorder()))),
+          const SizedBox(width:8),
+          FilledButton(onPressed:()async{try{await db.collection('ride_settings').doc('config').set({
+          if(commC.text.trim().isNotEmpty)'commissionPercent':double.parse(commC.text.trim()),
+          if(minTopupC.text.trim().isNotEmpty)'minTopup':int.parse(minTopupC.text.trim()),
+          if(bankC.text.trim().isNotEmpty)'bankAccount':bankC.text.trim()},SetOptions(merge:true));
+          snack('اتحفظت النسبة والحساب ✅');}catch(_){snack('راجع الأرقام والنت');}},child:const Text('حفظ'))])])),
           Padding(padding:const EdgeInsets.fromLTRB(12,0,12,0),child:Row(children:[
           Expanded(child:TextField(controller:bridgesC,decoration:const InputDecoration(labelText:'حالة الكباري - مثال: كبري النيل الأزرق زحمة',border:OutlineInputBorder()))),
           const SizedBox(width:8),
@@ -396,7 +453,8 @@ jobs:
           return Card(margin:const EdgeInsets.fromLTRB(14,10,14,0),color:burgundy,child:ListTile(
           leading:const Icon(Icons.payments,color:gold,size:34),
           title:Text('رحلاتك المكتملة $n - دخلك $total جنيه',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-          subtitle:Text('عمولة التطبيق ${(total*commission).round()} - الصافي ليك ${total-(total*commission).round()}',style:const TextStyle(color:gold))));}),
+          subtitle:Text('نسبة الإدارة ${(commission*100).round()}% بتتخصم من وديعتك مع كل مشوار',style:const TextStyle(color:gold))));}),
+          Card(margin:const EdgeInsets.fromLTRB(14,10,14,0),color:Colors.green.shade700,child:ListTile(leading:const Icon(Icons.account_balance_wallet,color:Colors.white,size:34),title:Text('وديعتك: $myBalance جنيه 💰',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:18)),subtitle:const Text('على حسب وديعتك بتشتغل، لو خلصت اشحن عشان تقبل مشاوير',style:TextStyle(color:Colors.white70)),trailing:FilledButton(style:FilledButton.styleFrom(backgroundColor:gold,foregroundColor:burgundy),onPressed:topupDialog,child:const Text('اشحن')))),
           Padding(padding:const EdgeInsets.all(14),child:Row(children:[
           Expanded(child:Text(online?'إنت متصل وبتستقبل طلبات 🟢':'إنت غير متصل 🔴',
           style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
@@ -419,7 +477,7 @@ jobs:
           return Card(margin:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:ListTile(
           leading:const Icon(Icons.person_pin_circle,color:burgundy,size:36),
           title:Text('${d['customer']} - ماشي ${d['destName']??''}',style:const TextStyle(fontWeight:FontWeight.bold)),
-          subtitle:Text('${d['freeRide']==true?'🎁 مشوار مجاني جائزة فيديو - الإدارة بتحاسبك\n':''}${d['vehicle']??'عربية'} - الدفع ${d['pay']??'كاش'} - كود الأمان ${d['code']??''}\nالزبون بعيد ${away.toStringAsFixed(1)} كم - المشوار ${(d['km'] as num).toStringAsFixed(1)} كم\nالسعر $fare جنيه - عمولة التطبيق ${(fare*commission).round()} - ليك ${fare-(fare*commission).round()}'),
+          subtitle:Text('${d['freeRide']==true?'🎁 مشوار مجاني جائزة فيديو - الإدارة بتحاسبك\n':''}${d['vehicle']??'عربية'} - الدفع ${d['pay']??'كاش'} - كود الأمان ${d['code']??''}\nالزبون بعيد ${away.toStringAsFixed(1)} كم - المشوار ${(d['km'] as num).toStringAsFixed(1)} كم\nالسعر $fare جنيه - نسبة الإدارة ${(fare*commission).round()} بتتخصم من وديعتك - وديعتك $myBalance'),
           isThreeLine:true,
           trailing:st=='waiting'
           ?FilledButton(onPressed:()=>acceptRide(id),child:const Text('اقبل'))
@@ -428,10 +486,11 @@ jobs:
           :FilledButton(onPressed:()=>rideStatus(id,'done'),child:const Text('وصلنا'))));});});
           @override Widget build(BuildContext c)=>Scaffold(
           appBar:AppBar(title:GestureDetector(onLongPress:openAdmin,child:const Text('SudaX | سودا إكس')),actions:[
+          if(account!=null)IconButton(tooltip:'شكوى',icon:const Icon(Icons.mail),onPressed:openComplaint),
           IconButton(tooltip:'ادعو أصحابك',icon:const Icon(Icons.share),onPressed:()=>Share.share('جرّب SudaX سودا إكس 🚗 ركشة وعربية وسفريات بين المدن، وأول مشوار بخصم 10% بالكود SUDAX10')),
           if(account!=null)IconButton(tooltip:'خروج',icon:const Icon(Icons.logout),onPressed:()async{
           await setOnline(false);account=null;await saveAccount();setState((){});})]),
-          body:showVideos?videosPage():showAdmin?adminPage():account==null?authPage():account!['role']=='سائق'?driverGate():customerPage());}
+          body:showVideos?videosPage():showAdmin?adminPage():account==null?authPage():account!['role']=='سائق'?driverGate():customerPage());
           Widget driverGate()=>StreamBuilder<DocumentSnapshot>(
           stream:db.collection('ride_users').doc('سائق_${account!['phone']}').snapshots(),
           builder:(c,s){if(!s.hasData||!s.data!.exists)return driverPage();
@@ -446,7 +505,16 @@ jobs:
           const Icon(Icons.hourglass_top,size:80,color:gold),
           const Text('منتظر اعتماد الإدارة 🟡',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
           const Text('مستنداتك وصلت، أول ما الإدارة تراجع رخصتك وترخيص عربيتك وتوافق حتشتغل طوالي بدون ما تسجل تاني')])));
-          return driverPage();});
+          myBalance=((d['balance']??0) as num).toInt();
+          if(myBalance<=0)return Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Icon(Icons.account_balance_wallet,size:80,color:gold),
+          const Text('اشحن وديعتك عشان تشتغل 💰',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold),textAlign:TextAlign.center),
+          const SizedBox(height:10),
+          Text('زي ترحال: تدفع أول، وكل مشوار تقبلو تتخصم نسبة الإدارة ${(commission*100).round()}% من وديعتك.\nعلى حسب وديعتك بتشتغل، لو خلصت بتقيف لحدي ما تشحن تاني.',textAlign:TextAlign.center,style:const TextStyle(fontSize:16)),
+          const SizedBox(height:16),
+          FilledButton.icon(onPressed:topupDialog,icon:const Icon(Icons.payments),label:const Text('شحن الوديعة بنكك')),
+          TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://wa.me/${ownerPhone.replaceAll('+','')}?text=${Uri.encodeComponent('أنا السائق ${account!['name']} ${account!['phone']} عايز أشحن وديعة سودا إكس')}')),icon:const Icon(Icons.chat,color:Colors.green),label:const Text('كلم الإدارة واتساب'))])));
+          return driverPage();});}
           class TripVideoPlayer extends StatefulWidget{final String url;const TripVideoPlayer({super.key,required this.url});
           @override State<TripVideoPlayer> createState()=>_TVP();}
           class _TVP extends State<TripVideoPlayer>{VideoPlayerController? vc;
