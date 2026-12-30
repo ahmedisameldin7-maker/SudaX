@@ -198,24 +198,24 @@ jobs:
           else const SizedBox(height:110,child:Icon(Icons.image_not_supported,size:44,color:Colors.grey)),
           Text(label,style:const TextStyle(fontSize:12,fontWeight:FontWeight.bold))]));
           Future<void> openComplaint()async{complaintC.clear();
-await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('رفع شكوى 📩'),
-content:TextField(controller:complaintC,maxLines:4,decoration:const InputDecoration(labelText:'اكتب شكواك: سائق، مشوار، سعر، أي مخالفة',border:OutlineInputBorder())),
-actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),
-FilledButton(onPressed:()async{if(complaintC.text.trim().isEmpty)return;
-try{await db.collection('ride_complaints').add({'name':account?['name']??'','phone':account?['phone']??'','role':account?['role']??'','text':complaintC.text.trim(),'status':'جديدة','createdAt':FieldValue.serverTimestamp()});
-if(context.mounted)Navigator.pop(d);snack('شكواك وصلت الإدارة ✅');}catch(_){snack('ما اتبعتت، راجع النت');}},child:const Text('إرسال الشكوى'))]));}
-Future<void> adminComplaints()async{
-await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('الشكاوى 📩'),
-content:SizedBox(width:double.maxFinite,height:420,child:StreamBuilder<QuerySnapshot>(
-stream:db.collection('ride_complaints').snapshots(),
-builder:(c,snap){if(!snap.hasData)return const Center(child:CircularProgressIndicator());
-var docs=snap.data!.docs;if(docs.isEmpty)return const Center(child:Text('ما في شكاوى ✅'));
-return ListView.builder(itemCount:docs.length,itemBuilder:(c,i){var x=docs[i].data() as Map<String,dynamic>;
-return Card(child:ListTile(title:Text('${x['name']} - ${x['phone']} (${x['role']})',style:const TextStyle(fontWeight:FontWeight.bold)),
-subtitle:Text('${x['text']}\nالحالة: ${x['status']??'جديدة'}'),isThreeLine:true,
-trailing:IconButton(icon:const Icon(Icons.check_circle,color:Colors.green),onPressed:()async{try{await db.collection('ride_complaints').doc(docs[i].id).update({'status':'اتعالجت ✅'});}catch(_){}})));});})),
-actions:[FilledButton(onPressed:()=>Navigator.pop(d),child:const Text('قفل'))]));}
-Widget adminPage()=>Column(children:[
+          await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('رفع شكوى 📩'),
+          content:TextField(controller:complaintC,maxLines:4,decoration:const InputDecoration(labelText:'اكتب شكواك: سائق، مشوار، سعر، أي مخالفة',border:OutlineInputBorder())),
+          actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('إلغاء')),
+          FilledButton(onPressed:()async{if(complaintC.text.trim().isEmpty)return;
+          try{await db.collection('ride_complaints').add({'name':account?['name']??'','phone':account?['phone']??'','role':account?['role']??'','text':complaintC.text.trim(),'status':'جديدة','createdAt':FieldValue.serverTimestamp()});
+          if(context.mounted)Navigator.pop(d);snack('شكواك وصلت الإدارة ✅');}catch(_){snack('ما اتبعتت، راجع النت');}},child:const Text('إرسال الشكوى'))]));}
+          Future<void> adminComplaints()async{
+          await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('الشكاوى 📩'),
+          content:SizedBox(width:double.maxFinite,height:420,child:StreamBuilder<QuerySnapshot>(
+          stream:db.collection('ride_complaints').snapshots(),
+          builder:(c,snap){if(!snap.hasData)return const Center(child:CircularProgressIndicator());
+          var docs=snap.data!.docs;if(docs.isEmpty)return const Center(child:Text('ما في شكاوى ✅'));
+          return ListView.builder(itemCount:docs.length,itemBuilder:(c,i){var x=docs[i].data() as Map<String,dynamic>;
+          return Card(child:ListTile(title:Text('${x['name']} - ${x['phone']} (${x['role']})',style:const TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('${x['text']}\nالحالة: ${x['status']??'جديدة'}'),isThreeLine:true,
+          trailing:IconButton(icon:const Icon(Icons.check_circle,color:Colors.green),onPressed:()async{try{await db.collection('ride_complaints').doc(docs[i].id).update({'status':'اتعالجت ✅'});}catch(_){}})));});})),
+          actions:[FilledButton(onPressed:()=>Navigator.pop(d),child:const Text('قفل'))]));}
+          Widget adminPage()=>Column(children:[
           Padding(padding:const EdgeInsets.all(12),child:Row(children:[
           const Expanded(child:Text('إدارة السائقين',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:burgundy))),
           FilledButton.icon(onPressed:adminComplaints,icon:const Icon(Icons.mail),label:const Text('الشكاوى')),
